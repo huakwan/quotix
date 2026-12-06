@@ -9,7 +9,7 @@ type PendingRequest = {
   timer: NodeJS.Timeout;
 };
 
-type SpawnCodex = () => ChildProcessWithoutNullStreams;
+type SpawnCodex = (executable: string) => ChildProcessWithoutNullStreams;
 
 export const DEFAULT_REQUEST_TIMEOUT_MS = 60_000;
 
@@ -34,34 +34,40 @@ export function spawnCodexAppServer(executable = resolveCodexExecutable()): Chil
 
 export class CodexAppServerClient implements CodexRateLimitsClient {
   private process: ChildProcessWithoutNullStreams | undefined;
+  private executable: string | undefined;
   private lines: readline.Interface | undefined;
-  private ready: Promise<void> | undefined;
+  private inFlight: Promise<unknown> | undefined;
   private nextId = 1;
   private pending = new Map<number, PendingRequest>();
   private disposed = false;
 
   constructor(
-    private readonly spawnCodex: SpawnCodex = () => spawnCodexAppServer(),
+    private readonly spawnCodex: SpawnCodex = spawnCodexAppServer,
     private readonly clientVersion = "unknown",
     private readonly requestTimeoutMs = DEFAULT_REQUEST_TIMEOUT_MS,
+    private readonly resolveExecutable = resolveCodexExecutable,
   ) {}
 
-  async readRateLimits(): Promise<unknown> {
-    await this.ensureStarted();
+  readRateLimits(): Promise<unknown> {
+    this.inFlight ??= this.readFromServer().finally(() => { this.inFlight = undefined; });
+    return this.inFlight;
+  }
+
+  private async readFromServer(): Promise<unknown> {
+    if (this.disposed) { throw new Error("Codex app-server client is disposed"); }
+    // VS Code extension updates install Codex at a new path and remove the old one.
+    const executable = this.resolveExecutable();
+    if (this.process && this.executable !== executable) {
+      this.stopProcess(this.process, new Error("Codex executable changed"), true);
+    }
+    if (!this.process) { await this.start(executable); }
     return this.request("account/rateLimits/read");
   }
 
-  private async ensureStarted(): Promise<void> {
-    if (this.disposed) { throw new Error("Codex app-server client is disposed"); }
-    if (this.ready) { return this.ready; }
-    this.ready = this.start();
-    try { await this.ready; }
-    catch (error) { this.ready = undefined; throw error; }
-  }
-
-  private async start(): Promise<void> {
-    const child = this.spawnCodex();
+  private async start(executable: string): Promise<void> {
+    const child = this.spawnCodex(executable);
     this.process = child;
+    this.executable = executable;
     child.once("error", (error) => this.stopProcess(child, error));
     child.once("exit", (code, signal) => {
       this.stopProcess(child, new Error(`Codex app-server exited (${signal ?? code ?? "unknown"})`));
@@ -136,7 +142,7 @@ export class CodexAppServerClient implements CodexRateLimitsClient {
     this.lines?.close();
     this.lines = undefined;
     this.process = undefined;
-    this.ready = undefined;
+    this.executable = undefined;
     for (const request of this.pending.values()) {
       clearTimeout(request.timer);
       request.reject(error);

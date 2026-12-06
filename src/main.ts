@@ -15,7 +15,6 @@ import { createQuotaCache } from "./quota/cache";
 import { ClaudeQuotaProvider } from "./quota/claude/provider";
 import { createCachedTokenProvider } from "./quota/claude/credentials";
 import { CodexAppServerClient, spawnCodexAppServer } from "./quota/codex/appServer";
-import { resolveCodexExecutable } from "./quota/codex/executable";
 import { CodexQuotaProvider } from "./quota/codex/provider";
 import { OpenCodeQuotaProvider } from "./quota/opencode/provider";
 import { createCachedKeyProvider } from "./quota/opencode/credentials";
@@ -299,11 +298,7 @@ app.whenReady().then(async () => {
       createQuotaCache(userDataDir, "claude"),
     ),
     codex: () => {
-      const executable = resolveCodexExecutable();
-      const client = new CodexAppServerClient(
-        () => spawnCodexAppServer(executable),
-        app.getVersion(),
-      );
+      const client = new CodexAppServerClient(spawnCodexAppServer, app.getVersion());
       return new SourceRuntime(new CodexQuotaProvider(client), createQuotaCache(userDataDir, "codex"));
     },
     opencode: () => new SourceRuntime(

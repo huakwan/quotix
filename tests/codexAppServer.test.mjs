@@ -48,3 +48,35 @@ test("request timeout kills the failed app-server process", async () => {
   await assert.rejects(client.readRateLimits(), /initialize timed out/);
   assert.equal(child.killed, true);
 });
+
+test("replaces a running app server after a Codex extension update changes its path", async () => {
+  let executable = "/extensions/openai.chatgpt-old/bin/codex";
+  const servers = new Map();
+  const client = new CodexAppServerClient((path) => {
+    const child = fakeChild((message, process) => {
+      if (message.method === "initialize") {
+        process.stdout.write(`${JSON.stringify({ id: message.id, result: {} })}\n`);
+      }
+      if (message.method === "account/rateLimits/read") {
+        process.stdout.write(`${JSON.stringify({ id: message.id, result: path })}\n`);
+      }
+    });
+    assert.equal(servers.has(path), false);
+    servers.set(path, child);
+    return child;
+  }, "1.2.3", 1000, () => executable);
+
+  try {
+    const oldPath = executable;
+    assert.equal(await client.readRateLimits(), oldPath);
+    assert.equal(await client.readRateLimits(), oldPath);
+    assert.equal(servers.get(oldPath).killed, false);
+
+    executable = "/extensions/openai.chatgpt-new/bin/codex";
+    assert.equal(await client.readRateLimits(), executable);
+    assert.equal(servers.get(oldPath).killed, true);
+    assert.equal(servers.get(executable).killed, false);
+  } finally {
+    client.dispose();
+  }
+});
