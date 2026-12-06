@@ -116,9 +116,10 @@
         var f = document.getElementById(fillId),
           p = document.getElementById(pctId);
         var c = Math.max(0, Math.min(100, v === null ? 0 : v));
-        f.style.width = c + "%";
-        f.className = "fill " + cls(c);
-        p.textContent = Math.round(c) + "%";
+        var pct = Math.round(c);
+        f.style.width = (pct > 0 ? c : 0) + "%";
+        f.className = "fill " + cls(pct);
+        p.textContent = pct + "%";
         p.className = "pct";
       }
       // Paced-usage marker: where usage "should" be given how much of the window elapsed.
@@ -312,11 +313,11 @@
               var trackX = x;
               fillRoundedRect(ctx, trackX, 8, group.track, 6, 3, "rgba(140, 140, 145, 0.35)");
               var value = Math.max(0, Math.min(100, group.value === null ? 0 : group.value));
-              var color = value > 90 ? "#ff453a" : value >= 75 ? "#ffcc00" : "#35c759";
+              var pct = Math.round(value);
+              var color = pct > 90 ? "#ff453a" : pct >= 75 ? "#ffcc00" : "#35c759";
               // Floor a non-zero fill at the pill diameter: below 2x the radius
               // fillRoundedRect shrinks the corners and the bar reads as a nub.
-              var fillWidth = group.track * value / 100;
-              if (fillWidth > 0) fillWidth = Math.max(fillWidth, 6);
+              var fillWidth = pct > 0 ? Math.max(group.track * value / 100, 6) : 0;
               fillRoundedRect(ctx, trackX, 8, fillWidth, 6, 3, color);
               if (showPaceLine && group.reset !== null) {
                 var elapsed = Math.max(0, Math.min(100, ((group.duration - (group.reset - nowSec)) / group.duration) * 100));

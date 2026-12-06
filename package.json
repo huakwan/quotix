@@ -1,6 +1,6 @@
 {
   "name": "quotix",
-  "version": "1.0.24",
+  "version": "1.0.25",
   "description": "Show Claude Code, Codex, OpenCode Go, and Google AI usage quota in the macOS menu bar.",
   "license": "MIT",
   "private": true,

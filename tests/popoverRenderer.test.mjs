@@ -37,6 +37,30 @@ function loadGuideHtml() {
   return runInNewContext(`(${javascript})`);
 }
 
+function loadRowHtml() {
+  const renderer = readFileSync(join(root, "src/ui/popover/popoverRenderer.ts"), "utf8");
+  const escapeSource = renderer.match(/function escapeHtml[\s\S]*?\n}/)?.[0];
+  const rowSource = renderer.match(/function rowHtml[\s\S]*?\n}/)?.[0];
+  assert.ok(escapeSource, "escapeHtml function should exist");
+  assert.ok(rowSource, "rowHtml function should exist");
+  const stripTypes = (src) => src
+    .replaceAll(": QuotaWindow | null", "")
+    .replaceAll(": ResetMode", "")
+    .replaceAll(": number | null", "")
+    .replaceAll(": number", "")
+    .replaceAll(": boolean", "")
+    .replaceAll(": string", "");
+  return runInNewContext(`(() => {
+    ${stripTypes(escapeSource)}
+    ${stripTypes(rowSource)}
+    return rowHtml;
+  })()`, {
+    colorClass: loadColorClass(),
+    guideHtml: loadGuideHtml(),
+    resetText: () => "reset in 1h",
+  });
+}
+
 test("popover quota bar turns amber at 75 percent", () => {
   const colorClass = loadColorClass();
 
@@ -76,6 +100,55 @@ test("pace marker is hidden when disabled or when the reset is more than a perio
   // overshoot) at the start of each billing period; the elapsed fraction is
   // undefined, so the marker must not be pinned to the left edge.
   assert.equal(guideHtml(30 * 24 * hour, 100 + 30 * 24 * hour + 2 * hour, 100, true), "");
+});
+
+test("popover row omits progress fill when usedPct rounds to 0%", () => {
+  const rowHtml = loadRowHtml();
+
+  for (const usedPct of [0, 0.15, 0.4, 0.49]) {
+    const html = rowHtml("7D", { usedPct, resetsAt: 200 }, 7 * 24 * 3600, 100, "countdown", false);
+    assert.match(html, /<span class="pct">0%<\/span>/);
+    assert.doesNotMatch(html, /<div class="fill/);
+  }
+
+  const onePctHtml = rowHtml("7D", { usedPct: 0.5, resetsAt: 200 }, 7 * 24 * 3600, 100, "countdown", false);
+  assert.match(onePctHtml, /<span class="pct">1%<\/span>/);
+  assert.match(onePctHtml, /<div class="fill green" style="width:0\.5%"><\/div>/);
+
+  const quarterHtml = rowHtml("7D", { usedPct: 25, resetsAt: 200 }, 7 * 24 * 3600, 100, "countdown", false);
+  assert.match(quarterHtml, /<span class="pct">25%<\/span>/);
+  assert.match(quarterHtml, /<div class="fill green" style="width:25%"><\/div>/);
+});
+
+test("tray progress bar gates DOM and canvas fill on rounded percentage", () => {
+  const html = readFileSync(join(root, "src/ui/tray/trayCapture.html"), "utf8");
+  const clsSource = html.match(/function cls\(p\)[\s\S]*?\n      \}/)?.[0];
+  const segSource = html.match(/function seg\(fillId, pctId, v\)[\s\S]*?\n      \}/)?.[0];
+  assert.ok(clsSource, "cls function should exist");
+  assert.ok(segSource, "seg function should exist");
+
+  const elements = {
+    fw: { style: { width: "" }, className: "" },
+    pw: { textContent: "", className: "" },
+  };
+  const seg = runInNewContext(`(() => {
+    ${clsSource}
+    ${segSource}
+    return seg;
+  })()`, {
+    document: { getElementById: (id) => elements[id] },
+  });
+
+  seg("fw", "pw", 0.4);
+  assert.equal(elements.pw.textContent, "0%");
+  assert.equal(elements.fw.style.width, "0%");
+
+  seg("fw", "pw", 0.5);
+  assert.equal(elements.pw.textContent, "1%");
+  assert.equal(elements.fw.style.width, "0.5%");
+
+  assert.match(html, /var pct = Math\.round\(value\);/);
+  assert.match(html, /var fillWidth = pct > 0 \? Math\.max\(group\.track \* value \/ 100, 6\) : 0;/);
 });
 
 test("popover wires only named assisted-update actions", () => {

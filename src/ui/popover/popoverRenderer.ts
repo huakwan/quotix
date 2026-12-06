@@ -160,10 +160,10 @@ function rowHtml(
     return `<div class="item"><div class="row"><span class="label">${escapedLabel}</span>`
       + `<div class="track"></div><span class="pct">0%</span></div><div class="reset">(not started)</div></div>`;
   }
-  const pct = Math.round(window.usedPct);
   const width = Math.max(0, Math.min(100, window.usedPct));
+  const pct = Math.round(width);
   return `<div class="item"><div class="row"><span class="label">${escapedLabel}</span>`
-    + `<div class="track">${width > 0 ? `<div class="fill ${colorClass(pct)}" style="width:${width}%"></div>` : ""}`
+    + `<div class="track">${pct > 0 ? `<div class="fill ${colorClass(pct)}" style="width:${width}%"></div>` : ""}`
     + `${guideHtml(periodSeconds, window.resetsAt, nowSec, showPaceLine)}</div>`
     + `<span class="pct">${pct}%</span></div>`
     + `<div class="reset">${resetText(window.resetsAt, nowSec, mode)}</div></div>`;
